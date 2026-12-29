@@ -43,14 +43,18 @@ class FrameRecorder implements Runnable
 	private final ExecutorService executor;
 	private final FrameBuffer buffer = new FrameBuffer(MAX_BUFFER_BYTES);
 	private final AtomicInteger pending = new AtomicInteger();
+	private final FrameCost cost;
+	private long requestedNanos;
 	private long lastCaptureNanos = System.nanoTime();
 
-	FrameRecorder(Client client, DrawManager drawManager, DeathCamConfig config, ExecutorService executor)
+	FrameRecorder(Client client, DrawManager drawManager, DeathCamConfig config, ExecutorService executor,
+		FrameCost cost)
 	{
 		this.client = client;
 		this.drawManager = drawManager;
 		this.config = config;
 		this.executor = executor;
+		this.cost = cost;
 	}
 
 	void start()
@@ -84,7 +88,13 @@ class FrameRecorder implements Runnable
 			return;
 		}
 		lastCaptureNanos = now;
-		drawManager.requestNextFrameListener(this::onFrame);
+		requestedNanos = now;
+		drawManager.requestNextFrameListener(image ->
+		{
+			onFrame(image);
+			// Includes the wait for RuneLite to read the frame back from the graphics card
+			cost.add(System.nanoTime() - requestedNanos);
+		});
 	}
 
 	private boolean allowed()

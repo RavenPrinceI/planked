@@ -42,8 +42,8 @@ public class ClipEncoderTest
 	public void lowersQualityToFitTheLimit() throws Exception
 	{
 		List<CapturedFrame> frames = frames(10, 320, 240);
-		byte[] big = ClipEncoder.encode(frames, 10, 100_000_000, () -> false);
-		byte[] small = ClipEncoder.encode(frames, 10, big.length / 2, () -> false);
+		byte[] big = ClipEncoder.encode(new ScreenVideo(frames, 10), 10, 100_000_000, () -> false);
+		byte[] small = ClipEncoder.encode(new ScreenVideo(frames, 10), 10, big.length / 2, () -> false);
 		assertNotNull(small);
 		assertTrue(small.length <= big.length / 2);
 		assertEquals("ftyp", new String(small, 4, 4));
@@ -52,13 +52,13 @@ public class ClipEncoderTest
 	@Test
 	public void givesUpWhenItCannotFit() throws Exception
 	{
-		assertNull(ClipEncoder.encode(frames(3, 320, 240), 10, 17_000, () -> false));
+		assertNull(ClipEncoder.encode(new ScreenVideo(frames(3, 320, 240), 10), 10, 17_000, () -> false));
 	}
 
 	@Test
 	public void stopsWhenCancelled() throws Exception
 	{
-		assertNull(ClipEncoder.encode(frames(3, 64, 64), 10, 1_000_000, () -> true));
+		assertNull(ClipEncoder.encode(new ScreenVideo(frames(3, 64, 64), 10), 10, 1_000_000, () -> true));
 	}
 
 	@Test
@@ -66,7 +66,7 @@ public class ClipEncoderTest
 	{
 		List<CapturedFrame> frames = frames(2, 64, 64);
 		frames.add(new CapturedFrame(300, frames(1, 96, 48).get(0).getJpeg()));
-		assertNotNull(ClipEncoder.encode(frames, 10, 1_000_000, () -> false));
+		assertNotNull(ClipEncoder.encode(new ScreenVideo(frames, 10), 10, 1_000_000, () -> false));
 	}
 
 	@Test
