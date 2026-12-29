@@ -60,7 +60,7 @@ final class AssetJob implements BooleanSupplier {
     }
     if (clock.getAsLong() < next) return false;
     try {
-      long slice = System.nanoTime() + SLICE_NANOS;
+      long slice = clock.getAsLong() + SLICE_NANOS;
       if (!ready) {
         // Resume at the next item on the next client tick. Only a cache miss needs a new pass.
         while (warmMap < maps.length) {
@@ -69,12 +69,12 @@ final class AssetJob implements BooleanSupplier {
           if (progress == ReplayLand.Progress.YIELD) return false;
           if (progress == ReplayLand.Progress.WAIT) mapWaiting = true;
           warmMap++;
-          if (System.nanoTime() >= slice) return false;
+          if (clock.getAsLong() >= slice) return false;
         }
         while (warmLook < request.looks.length) {
           if (!assets.canLoad()) return finish();
           if (models.player(request.looks[warmLook++]) == null) missing++;
-          if (System.nanoTime() >= slice) return false;
+          if (clock.getAsLong() >= slice) return false;
         }
         while (warmPose < request.poses.length) {
           if (!assets.canLoad()) return finish();
@@ -90,7 +90,7 @@ final class AssetJob implements BooleanSupplier {
             if (base == null) missing++;
             else if (p.elapsed == p.confirmed && p.seq >= 0) models.warmPose(base, p);
           }
-          if (System.nanoTime() >= slice) return false;
+          if (clock.getAsLong() >= slice) return false;
         }
         // Anything else can be left out, but there is no clip without the player
         boolean again = missing > 0 && !patience.ranOut(missing);
@@ -104,7 +104,7 @@ final class AssetJob implements BooleanSupplier {
         while (mapIndex < maps.length) {
           if (!assets.land(maps[mapIndex].terrain())) return false;
           mapIndex++;
-          if (System.nanoTime() >= slice) return false;
+          if (clock.getAsLong() >= slice) return false;
         }
         ready = true;
         assets.loadingTerrain(false);
@@ -116,17 +116,17 @@ final class AssetJob implements BooleanSupplier {
         if (!sprites.hitsplat(request.hitsplats[hitsplatIndex], clock.getAsLong() < spriteDeadline))
           return false;
         hitsplatIndex++;
-        if (System.nanoTime() >= slice) return false;
+        if (clock.getAsLong() >= slice) return false;
       }
       while (overheadIndex < request.overhead_sprites.length) {
         int[] icon = request.overhead_sprites[overheadIndex];
         if (!sprites.overhead(icon[0], icon[1], clock.getAsLong() < spriteDeadline)) return false;
         overheadIndex++;
-        if (System.nanoTime() >= slice) return false;
+        if (clock.getAsLong() >= slice) return false;
       }
       while (index < request.poses.length || effectIndex < request.effects.length || propIndex < request.props.length) {
         if (!assets.canLoad()) return finish();
-        if (!modelQueue.advance() || System.nanoTime() >= slice) return false;
+        if (!modelQueue.advance() || clock.getAsLong() >= slice) return false;
       }
       // Resolve ground models last. An unavailable item must not hold up the actual fight.
       if (pileDeadline == 0) pileDeadline = clock.getAsLong() + 400_000_000L;
@@ -140,7 +140,7 @@ final class AssetJob implements BooleanSupplier {
         }
         if (loot[pileIndex] == null) return false;
         pileIndex++;
-        if (System.nanoTime() >= slice) return false;
+        if (clock.getAsLong() >= slice) return false;
       }
     } catch (OutOfMemoryError exhausted) {
       assets.exhausted();

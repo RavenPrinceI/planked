@@ -66,17 +66,6 @@ public final class Mp4Writer
 		}
 	}
 
-	public int getFrameCount()
-	{
-		return count;
-	}
-
-	/** Bytes of media data written so far. */
-	public long getDataSize()
-	{
-		return dataSize;
-	}
-
 	/** Writes the finished file to out, copying the media data back from the temporary stream. */
 	public void finish(OutputStream out, InputStream media) throws IOException
 	{

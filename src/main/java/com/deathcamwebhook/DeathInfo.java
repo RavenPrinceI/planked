@@ -25,7 +25,7 @@ class DeathInfo
 	String fileName;
 
 	/** Call on the client thread. */
-	static DeathInfo capture(Client client, String webhookUrls, String template, String filePrefix, boolean test)
+	static DeathInfo capture(Client client, String webhookUrls, String template, boolean test)
 	{
 		Player player = client.getLocalPlayer();
 		String name = player.getName() == null ? "Unknown" : player.getName();
@@ -35,7 +35,7 @@ class DeathInfo
 			.replace("%WORLD%", String.valueOf(client.getWorld()));
 		return new DeathInfo(WebhookSender.parseUrls(webhookUrls),
 			message.length() > MAX_MESSAGE_LENGTH ? message.substring(0, MAX_MESSAGE_LENGTH) : message,
-			fileName(filePrefix + name, LocalDateTime.now()));
+			fileName(name, LocalDateTime.now()));
 	}
 
 	/** Best guess: whoever is attacking the player at the moment of death. Poison and similar give "unknown causes". */

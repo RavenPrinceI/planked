@@ -14,8 +14,6 @@ import net.runelite.api.coords.*;
 import net.runelite.api.events.*;
 import net.runelite.api.gameval.SpriteID;
 import net.runelite.client.eventbus.Subscribe;
-import net.runelite.client.events.*;
-import net.runelite.client.input.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -108,10 +106,6 @@ public final class ReplayCapture implements AutoCloseable {
     MotionData motion;
     ReplayPrecision.Spot[] spots;
 
-    static ActorData from(Actor a) {
-      return from(a, false);
-    }
-
     static ActorData from(Actor a, boolean precise) {
       ActorData d = new ActorData();
       WorldPoint p = renderedTile(a);
@@ -169,10 +163,6 @@ public final class ReplayCapture implements AutoCloseable {
         : WorldPoint.fromLocal(view, point.getX(), point.getY(), server.getPlane());
   }
 
-  static int observedNpcModel(NPC npc) {
-    return resolvedNpcModel(npc);
-  }
-
   static int resolvedNpcModel(NPC npc) {
     NPCComposition base = npc.getComposition();
     if (base == null || base.getConfigs() == null) return npc.getId();
@@ -192,7 +182,7 @@ public final class ReplayCapture implements AutoCloseable {
   }
 
   static class State {
-    // Scene-local actor key, remapped to a public fighter slot before sharing.
+    // Key of the actor in the crowd, or -1.
     int hitPlayer = -1;
     ActorData actor;
     NpcData npc;
@@ -320,7 +310,7 @@ public final class ReplayCapture implements AutoCloseable {
     d.camera = new int[] {replayAngle(client.getCameraYaw()), replayAngle(client.getCameraPitch()),
         ReplayClip.standardCamera()[2]};
     s.overheads = OverheadData.capture(p, opponent);
-    int opponentModel = opponent == null ? -1 : observedNpcModel(opponent);
+    int opponentModel = opponent == null ? -1 : resolvedNpcModel(opponent);
     if (opponentModel >= 0) {
       NpcData n = new NpcData();
       n.id = opponentModel;
@@ -394,7 +384,7 @@ public final class ReplayCapture implements AutoCloseable {
   private void sampleMotion(long t) {
     Player player = client.getLocalPlayer();
     nextMotion = t + motionInterval(player, opponent);
-    int opponentModel = opponent == null ? -1 : observedNpcModel(opponent);
+    int opponentModel = opponent == null ? -1 : resolvedNpcModel(opponent);
     boolean arenaChanged = false;
     if (t >= nextArena) {
       nextArena = t + 100;
@@ -512,7 +502,7 @@ public final class ReplayCapture implements AutoCloseable {
     int type = hit.getHitsplatType();
     int standard = amount == 0 ? ReplaySprites.BLOCK_ME : ReplaySprites.DAMAGE_ME;
     if (type == standard || type < 0 || type > 32765) return new int[] {target, amount};
-    // Keep 0/1 compatible with old files. Use the other signed values for type and target.
+    // 0 and 1 are plain hits on the player and the opponent. Other values also carry the hitsplat type.
     return new int[] {target == 0 ? type + 2 : -type - 1, amount};
   }
 

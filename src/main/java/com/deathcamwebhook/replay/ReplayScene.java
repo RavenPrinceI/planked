@@ -374,20 +374,6 @@ final class ReplayScene {
     return false;
   }
 
-  boolean cached() {
-    for (ReplayGround map : ground) if (map == null) return false;
-    for (int i = 0; i < poseTimes.length; i++) {
-      ReplayCapture.State state = clip.frames.get(clip.frameAt(poseTimes[i])).state;
-      if (state.visible && (!meshes.containsKey(primaryMeshes[2 * i])
-          || (state.npc != null && !meshes.containsKey(primaryMeshes[2 * i + 1])))) return false;
-    }
-    for (ReplayTween[] row : crowdPoses) {
-      if (row == null) return false;
-      for (ReplayTween pose : row) if (!meshes.containsKey(pose.mesh)) return false;
-    }
-    return true;
-  }
-
   private Frame next(Frame frame, int index) {
     if (index + 1 >= clip.frames.size()) return frame;
     Frame b = clip.frames.get(index + 1);

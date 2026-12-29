@@ -98,7 +98,7 @@ public class DeathCam3dPlugin extends Plugin implements ReplayCapture.Listener
 	@Override
 	public void marked(boolean test)
 	{
-		death = DeathInfo.capture(client, config.webhookUrl(), config.message(), "3d-", test);
+		death = DeathInfo.capture(client, config.webhookUrl(), config.message(), test);
 	}
 
 	@Override
@@ -149,7 +149,7 @@ public class DeathCam3dPlugin extends Plugin implements ReplayCapture.Listener
 		}
 		else if ("deathcamperf".equalsIgnoreCase(event.getCommand()))
 		{
-			poster.tell(cost.report("game thread", client.getFPS()));
+			poster.tell(cost.report(client.getFPS()));
 		}
 	}
 }

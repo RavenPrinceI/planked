@@ -5,16 +5,14 @@ import net.runelite.api.gameval.ObjectID;
 
 /** Olm's attack targets are NPCs. The visible models and animation frames live on scene objects. */
 enum ReplayOlm {
-  HEAD(NpcID.OLM_HEAD, "Great Olm"),
-  LEFT(NpcID.OLM_HAND_LEFT, "Great Olm (Left claw)"),
-  RIGHT(NpcID.OLM_HAND_RIGHT, "Great Olm (Right claw)");
+  HEAD(NpcID.OLM_HEAD),
+  LEFT(NpcID.OLM_HAND_LEFT),
+  RIGHT(NpcID.OLM_HAND_RIGHT);
 
   final int npc;
-  final String label;
 
-  ReplayOlm(int npc, String label) {
+  ReplayOlm(int npc) {
     this.npc = npc;
-    this.label = label;
   }
 
   static ReplayOlm object(int id) {

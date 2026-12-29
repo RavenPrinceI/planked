@@ -142,11 +142,6 @@ public final class H264Encoder
 		return 51;
 	}
 
-	public int getQp()
-	{
-		return qp;
-	}
-
 	/** Quantiser for the following frames, 10 (large, sharp) to 51 (small, blocky). */
 	public void setQp(int qp)
 	{
@@ -168,22 +163,6 @@ public final class H264Encoder
 	public int getHeight()
 	{
 		return height;
-	}
-
-	/** The last frame as a decoder reconstructs it, cropped: Y (width x height) then U and V (half size). For tests. */
-	int[][] reconstruction()
-	{
-		int[][] planes = {new int[width * height], new int[width * height / 4], new int[width * height / 4]};
-		for (int y = 0; y < height; y++)
-		{
-			System.arraycopy(refY, y * pw, planes[0], y * width, width);
-		}
-		for (int y = 0; y < height / 2; y++)
-		{
-			System.arraycopy(refU, y * cw, planes[1], y * width / 2, width / 2);
-			System.arraycopy(refV, y * cw, planes[2], y * width / 2, width / 2);
-		}
-		return planes;
 	}
 
 	/** The sequence parameter set NAL unit. */

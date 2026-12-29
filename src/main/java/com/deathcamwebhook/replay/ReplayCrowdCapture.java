@@ -25,7 +25,6 @@ final class ReplayCrowdCapture {
   private static final int PROJECTILE_RANGE = 24;
   private final IdentityHashMap<Actor, Integer> keys = new IdentityHashMap<>();
   private final IdentityHashMap<Player, CacheRequest.Look> looks = new IdentityHashMap<>();
-  private final IdentityHashMap<Player, String> labels = new IdentityHashMap<>();
   private final IdentityHashMap<Player, Long> lastCombat = new IdentityHashMap<>();
   private final List<Actor> actors = new ArrayList<>(ReplayCrowd.ACTOR_LIMIT);
   private final int[] priorities = new int[ReplayCrowd.ACTOR_LIMIT];
@@ -41,7 +40,6 @@ final class ReplayCrowdCapture {
   void reset() {
     keys.clear();
     looks.clear();
-    labels.clear();
     lastCombat.clear();
     actors.clear();
     shotCycles.clear();
@@ -66,14 +64,6 @@ final class ReplayCrowdCapture {
     if (shotCycles.size() >= ReplayCrowd.MAX_SHOTS) return false;
     shotCycles.addLast(cycle);
     return true;
-  }
-
-  Observation[] sample(Player local, NPC primary, long now) {
-    return sample(local, primary, now, Integer.MAX_VALUE);
-  }
-
-  Observation[] sample(Player local, NPC primary, long now, int cycle) {
-    return sample(local, primary, now, cycle, null);
   }
 
   static boolean relevantHit(Player local, Player target, boolean mine) {
@@ -128,19 +118,14 @@ final class ReplayCrowdCapture {
     for (Actor actor : actors) {
       if (!near(actor, position, RANGE) || actor.getWorldView() != view) continue;
       CacheRequest.Look look = null;
-      String combatant = null;
-      String label = null;
-      int combatLevel = 0;
       int npc = -1;
       if (actor instanceof NPC) {
-        npc = ReplayCapture.observedNpcModel((NPC) actor);
+        npc = ReplayCapture.resolvedNpcModel((NPC) actor);
         if (npc < 0) continue;
       } else {
         Player player = (Player) actor;
         var composition = player.getPlayerComposition();
         if (composition == null) continue;
-        label = labels.computeIfAbsent(player, Player::getName);
-        combatLevel = player.getCombatLevel();
         look = looks.get(player);
         if (look == null || !look.matches(composition)) {
           look = CacheRequest.Look.from(composition);
@@ -149,32 +134,24 @@ final class ReplayCrowdCapture {
         boolean targeting = player.getInteracting() == local && player.getAnimation() >= 0
             || local.getInteracting() == player && local.getAnimation() >= 0;
         if (player == projectileFighter || targeting && (player.getHealthRatio() >= 0 || local.getHealthRatio() >= 0))
-          combatant = label;
-        if (combatant != null) markCombat(player, now);
+          markCombat(player, now);
       }
       var data = ReplayCapture.ActorData.from(actor, actor instanceof Player);
       if (actor instanceof Player) data.spots = effects(actor, cycle);
-      observed.add(new Observation(keys.get(actor), npc, look, data,
-          combatant, now, label, combatLevel));
+      observed.add(new Observation(keys.get(actor), npc, look, data));
     }
     projectileFighter = null;
     snapshot = observed.toArray(new Observation[0]);
     return snapshot;
   }
 
-  // Keep the exact time of a shot for PK attribution, without sampling 100 poses again.
-  // Earlier observations are shared by the recorder and must stay immutable.
+  // Notes a hit or shot without sampling 100 poses again. The new array makes the recorder look at it again.
   private boolean markFighter(long now) {
     int fighter = key(projectileFighter);
     for (int i = 0; i < snapshot.length; i++) {
-      var old = snapshot[i];
-      if (old.key != fighter || old.look == null) continue;
+      if (snapshot[i].key != fighter || snapshot[i].look == null) continue;
       markCombat(projectileFighter, now);
-      if (old.observedAt != now || old.combatant == null) {
-        snapshot = snapshot.clone();
-        snapshot[i] = new Observation(fighter, old.npc, old.look, old.actor,
-            old.localLabel, now, old.localLabel, old.combatLevel);
-      }
+      snapshot = snapshot.clone();
       projectileFighter = null;
       return true;
     }
@@ -223,7 +200,6 @@ final class ReplayCrowdCapture {
     keys.putAll(active);
     looks.keySet().removeIf(player -> !keys.containsKey(player));
     lastCombat.values().removeIf(time -> now < time || now - time > ReplayClip.BEFORE);
-    labels.keySet().removeIf(player -> !keys.containsKey(player));
   }
 
   private int distanceToCenter(Actor actor) {
@@ -303,10 +279,6 @@ final class ReplayCrowdCapture {
     return local;
   }
 
-  Shot shot(Projectile projectile, Player local, int cycle) {
-    return shot(projectile, local, cycle, shooter(projectile, local));
-  }
-
   Shot shot(Projectile projectile, Player local, int cycle, Actor source) {
     Actor target = projectile.getTargetActor();
     boolean bossEffect = zulrahEffect(projectile.getId()) && (target == null || target == local);
@@ -333,7 +305,6 @@ final class ReplayCrowdCapture {
       projectileFighter = (Player) other;
       if (!keys.containsKey(other)) nextRoster = nextSample = 0;
     }
-    String combatant = other instanceof Player ? ((Player) other).getName() : null;
     int tracking = Shot.TILE;
     if (target == local) tracking = Shot.LOCAL;
     else if (target != null) {
@@ -342,6 +313,6 @@ final class ReplayCrowdCapture {
       tracking = key(target);
     }
     return new Shot(0, effect, delay, duration, from.getX(), from.getY(), to.getX(), to.getY(),
-        combatant, npcShot).tracking(tracking);
+        npcShot, tracking);
   }
 }

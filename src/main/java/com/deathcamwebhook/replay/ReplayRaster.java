@@ -54,12 +54,6 @@ final class ReplayRaster {
 
   ReplayRaster() { setBrightness(DEFAULT_BRIGHTNESS); }
 
-  void release() {
-    faceCount = 0;
-    Arrays.fill(translucent, null);
-    projected = NO_PROJECTED_VERTICES;
-  }
-
   void reset(float x, float y, float height, float yaw, float pitch, float distance) {
     overflow = translucentPass = false;
     depthScale = 1;

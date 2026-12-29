@@ -123,10 +123,6 @@ final class SceneAssets {
         new ReplayDecoration.Sprite(width, height, x, y, advance, pixels)));
   }
 
-  boolean texture(int id, int side, int[] pixels) {
-    return texture(id, side, pixels, 0, 0);
-  }
-
   boolean texture(int id, int side, int[] pixels, int direction, int speed) {
     return asset(ReplayMesh.Texture.estimatedBytes(side),
         () -> target.textures.put(id, new ReplayMesh.Texture(side, pixels, direction, speed)));

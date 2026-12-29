@@ -76,11 +76,6 @@ final class BitWriter
 		}
 	}
 
-	int bitLength()
-	{
-		return bytePos * 8 + bitPos;
-	}
-
 	/** The NAL unit: header byte plus the RBSP with emulation prevention bytes, without a start code or length. */
 	byte[] toNal(int nalRefIdc, int nalType)
 	{

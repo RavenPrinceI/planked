@@ -165,10 +165,6 @@ final class ReplayMesh {
     }
   }
 
-  ReplayMesh(ByteBuffer buffer) {
-    this(buffer, null);
-  }
-
   ReplayMesh(ByteBuffer buffer, FaceCache faceCache) {
     int n = buffer.getInt(), count = buffer.getInt();
     if (n < 0 || n > 65536 || count < 0 || count > 100000 || buffer.remaining() < n * 12 + count * 28)

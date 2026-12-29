@@ -35,9 +35,11 @@ final class ReplayLand {
   private int[] regionIds;
   private int nextRegion, nextRow, nextObject;
   private int missing;
+  private final LongSupplier clock;
   private final Patience squares, ground, objects;
 
   ReplayLand(SceneModels bank, CacheRequest.TerrainMap request, SceneAssets assets, int index, LongSupplier clock) {
+    this.clock = clock;
     squares = new Patience(clock);
     ground = new Patience(clock);
     objects = new Patience(clock);
@@ -141,7 +143,7 @@ final class ReplayLand {
       if (!regions.containsKey(id)) missing++;
       else if (regionIds.length == 1 && !request.landmarks.isEmpty())
         ReplayInstanceAlignment.align(request, this::matches);
-      if (System.nanoTime() >= deadline) return Progress.YIELD;
+      if (clock.getAsLong() >= deadline) return Progress.YIELD;
     }
     if (missing > 0 && nextRow == 0 && nextObject == 0) {
       if (retry(squares)) {
@@ -175,7 +177,7 @@ final class ReplayLand {
         if (showsBelow) collectScenery(t, plane, i, j, true);
         collectScenery(t, z, i, j, false);
       }
-      if (System.nanoTime() >= deadline) return Progress.YIELD;
+      if (clock.getAsLong() >= deadline) return Progress.YIELD;
     }
     if (missing > 0 && nextObject == 0 && retry(ground)) {
       nextRow = 0;
@@ -191,7 +193,7 @@ final class ReplayLand {
         LOG.debug("Can't read object {}", prop.id, unreadable);
         prop.absent = true;
       }
-      if (System.nanoTime() >= deadline) return Progress.YIELD;
+      if (clock.getAsLong() >= deadline) return Progress.YIELD;
     }
     if (!retry(objects)) return Progress.READY;
     nextObject = 0;

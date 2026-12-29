@@ -5,7 +5,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -219,5 +218,34 @@ public class ReplayCaptureTest {
     ReplayClip clip = collect();
     assertNotNull(clip);
     assertEquals(0, clip.frames.get(clip.frames.size() - 1).state.hp);
+  }
+
+  @Test public void hitsOnAnotherPlayerAreKept() throws Exception {
+    Player pker = mock(Player.class);
+    PlayerComposition look = player.getPlayerComposition();
+    WorldView view = player.getWorldView();
+    LocalPoint nearby = new LocalPoint(192, 64, -1);
+    when(pker.getPlayerComposition()).thenReturn(look);
+    when(pker.getWorldView()).thenReturn(view);
+    when(pker.getWorldLocation()).thenReturn(new WorldPoint(3096, 9832, 0));
+    when(pker.getLocalLocation()).thenReturn(nearby);
+    when(pker.getInteracting()).thenReturn(player);
+    doAnswer(i -> set(List.of(player, pker))).when(view).players();
+    fight();
+    for (int amount : new int[] {11, 12, 13}) {
+      Hitsplat splat = mock(Hitsplat.class);
+      when(splat.getAmount()).thenReturn(amount);
+      when(splat.getHitsplatType()).thenReturn(ReplaySprites.DAMAGE_ME);
+      when(splat.isMine()).thenReturn(true);
+      HitsplatApplied hit = new HitsplatApplied();
+      hit.setActor(pker);
+      hit.setHitsplat(splat);
+      capture.onHitsplatApplied(hit);
+    }
+    capture.onActorDeath(new ActorDeath(player));
+    ReplayClip clip = logOut();
+    var hits = clip.frames.stream().filter(f -> f.state.hitPlayer >= 0).toArray(ReplayClip.Frame[]::new);
+    assertEquals(3, hits.length);
+    for (var f : hits) assertTrue(clip.crowd.playerIndex(clip.crowd.frameAt(f.time), f.state.hitPlayer) >= 0);
   }
 }
