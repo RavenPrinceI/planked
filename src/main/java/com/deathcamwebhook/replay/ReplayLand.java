@@ -1,13 +1,17 @@
 package com.deathcamwebhook.replay;
 
 import java.util.*;
+import java.util.function.LongSupplier;
 import net.runelite.api.Model;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.deathcamwebhook.replay.cache.definitions.*;
 import com.deathcamwebhook.replay.cache.definitions.loaders.*;
 import com.deathcamwebhook.replay.cache.region.*;
 
 /** Rebuild the recorded map window from JS5 map groups on the receiving client. */
 final class ReplayLand {
+  private static final Logger LOG = LoggerFactory.getLogger(ReplayLand.class);
   private static final int SIZE = ReplayGround.SIDE;
   final SceneModels bank;
   final CacheRequest.TerrainMap request;
@@ -30,9 +34,13 @@ final class ReplayLand {
   private final Map<Model, Integer> meshes = new IdentityHashMap<>();
   private int[] regionIds;
   private int nextRegion, nextRow, nextObject;
-  private boolean missing;
+  private int missing;
+  private final Patience squares, ground, objects;
 
-  ReplayLand(SceneModels bank, CacheRequest.TerrainMap request, SceneAssets assets, int index) {
+  ReplayLand(SceneModels bank, CacheRequest.TerrainMap request, SceneAssets assets, int index, LongSupplier clock) {
+    squares = new Patience(clock);
+    ground = new Patience(clock);
+    objects = new Patience(clock);
     this.bank = bank;
     this.request = request;
     this.assets = assets;
@@ -51,8 +59,8 @@ final class ReplayLand {
     boolean absent, below, bridge;
   }
 
-  private Region region(int wx, int wy) {
-    int id = (wx >> 6) << 8 | wy >> 6;
+  /** Reads a map square, or returns null while it is still loading. Partial means it may come without objects. */
+  private Region region(int id, boolean partial) {
     if (regions.containsKey(id)) return regions.get(id);
     net.runelite.api.IndexDataBase maps = bank.client.getIndex(5);
     if (maps == null) return null;
@@ -67,11 +75,14 @@ final class ReplayLand {
     byte[] locs = null;
     if (Arrays.binarySearch(files, 1) >= 0) {
       locs = maps.loadData(id, 1);
-      if (locs == null) return null;
+      if (locs == null && !partial) return null;
     }
-    Region region = new Region(id);
-    region.loadTerrain(new MapLoader().load(wx >> 6, wy >> 6, terrain));
-    if (locs != null) region.loadLocations(new LocationsLoader().load(wx >> 6, wy >> 6, locs));
+    Region region = decode(id, terrain, locs);
+    if (region == null && locs != null) region = decode(id, terrain, null);
+    if (region == null) {
+      regions.put(id, null);
+      return null;
+    }
     for (Location l : region.getLocations()) {
       Position pos = l.getPosition();
       locations
@@ -80,6 +91,19 @@ final class ReplayLand {
     }
     regions.put(id, region);
     return region;
+  }
+
+  /** Null if the game's data can't be read, so that one bad map square doesn't lose the clip. */
+  private static Region decode(int id, byte[] terrain, byte[] locs) {
+    try {
+      Region region = new Region(id);
+      region.loadTerrain(new MapLoader().load(id >> 8, id & 255, terrain));
+      if (locs != null) region.loadLocations(new LocationsLoader().load(id >> 8, id & 255, locs));
+      return region;
+    } catch (RuntimeException unreadable) {
+      LOG.debug("Can't read map square {}", id, unreadable);
+      return null;
+    }
   }
 
   private static int key(int x, int y, int plane) {
@@ -96,6 +120,13 @@ final class ReplayLand {
 
   enum Progress { YIELD, WAIT, READY }
 
+  /** True to try the missing pieces again, false to carry on without them. */
+  private boolean retry(Patience patience) {
+    boolean again = missing > 0 && !patience.ranOut(missing);
+    missing = 0;
+    return again;
+  }
+
   // Keep the cursor between client ticks. Only a genuine cache miss needs a delayed retry.
   Progress prepare(long deadline) {
     if (regionIds == null) {
@@ -106,23 +137,26 @@ final class ReplayLand {
     }
     while (nextRegion < regionIds.length) {
       int id = regionIds[nextRegion++];
-      region((id >> 8) << 6, (id & 255) << 6);
-      if (!regions.containsKey(id)) missing = true;
+      region(id, false);
+      if (!regions.containsKey(id)) missing++;
       else if (regionIds.length == 1 && !request.landmarks.isEmpty())
         ReplayInstanceAlignment.align(request, this::matches);
       if (System.nanoTime() >= deadline) return Progress.YIELD;
     }
-    if (missing && nextRow == 0 && nextObject == 0) {
-      nextRegion = 0;
-      missing = false;
-      return Progress.WAIT;
+    if (missing > 0 && nextRow == 0 && nextObject == 0) {
+      if (retry(squares)) {
+        nextRegion = 0;
+        return Progress.WAIT;
+      }
+      for (int id : regionIds)
+        if (region(id, true) == null) regions.put(id, null);
     }
     while (nextRow <= SIZE) {
       int i = nextRow++;
       for (int j = 0; j <= SIZE; j++) {
         int[] t = request.tiles[i * (SIZE + 1) + j];
         if (t == null) continue;
-        Region region = region(t[0], t[1]);
+        Region region = regions.get((t[0] >> 6) << 8 | t[1] >> 6);
         if (region == null) continue;
         int x = t[0] & 63, y = t[1] & 63, plane = t[2];
         // Bridge flags belong to tiles. A shared corner needs both physical heights,
@@ -137,26 +171,30 @@ final class ReplayLand {
         boolean showsBelow = z != plane && floor[i][j] == -1 && top[i][j] == -1 && texture[i][j] == -1;
         paintsBelow[i * SIZE + j] = showsBelow;
         if (showsBelow) paintReady = paintTile(region, x, y, plane, i, j, t[3]);
-        if (!paintReady) missing = true;
+        if (!paintReady) missing++;
         if (showsBelow) collectScenery(t, plane, i, j, true);
         collectScenery(t, z, i, j, false);
       }
       if (System.nanoTime() >= deadline) return Progress.YIELD;
     }
-    if (missing && nextObject == 0) {
+    if (missing > 0 && nextObject == 0 && retry(ground)) {
       nextRow = 0;
       scenery.clear();
-      missing = false;
       return Progress.WAIT;
     }
     while (nextObject < scenery.size()) {
       if (assets != null && !assets.canLoad()) return Progress.WAIT;
-      if (!prepareObject(scenery.get(nextObject++))) missing = true;
+      Scenery prop = scenery.get(nextObject++);
+      try {
+        if (!prepareObject(prop)) missing++;
+      } catch (RuntimeException unreadable) {
+        LOG.debug("Can't read object {}", prop.id, unreadable);
+        prop.absent = true;
+      }
       if (System.nanoTime() >= deadline) return Progress.YIELD;
     }
-    if (!missing) return Progress.READY;
+    if (!retry(objects)) return Progress.READY;
     nextObject = 0;
-    missing = false;
     return Progress.WAIT;
   }
 
@@ -290,6 +328,11 @@ final class ReplayLand {
     return Arrays.stream(matrix).flatMapToInt(Arrays::stream).toArray();
   }
 
+  /** Colours that never loaded are left unpainted. */
+  private static int[] painted(int[][] colours) {
+    return Arrays.stream(flatten(colours)).map(c -> Math.max(-1, c)).toArray();
+  }
+
   Terrain terrain() {
     Terrain t = new Terrain();
     t.index = index;
@@ -297,8 +340,8 @@ final class ReplayLand {
     t.bridgeHeights = flatten(bridgeHeights);
     t.bridges = bridges.clone();
     t.paintsBelow = paintsBelow.clone();
-    t.floor = flatten(floor);
-    t.top = flatten(top);
+    t.floor = painted(floor);
+    t.top = painted(top);
     t.shape = flatten(shape);
     t.texture = flatten(texture);
     for (Scenery p : scenery) if (p.mesh != null) t.props.add(new TerrainProp(p, startX, startY));

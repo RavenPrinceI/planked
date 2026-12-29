@@ -31,6 +31,7 @@ import net.runelite.api.events.ClientTick;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.HitsplatApplied;
+import net.runelite.api.events.StatChanged;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -150,5 +151,73 @@ public class ReplayCaptureTest {
     assertFalse(capture.test());
     assertTrue(marks.isEmpty());
     assertNull(clips.poll(200, TimeUnit.MILLISECONDS));
+  }
+
+  private void state(GameState state) {
+    when(client.getGameState()).thenReturn(state);
+    GameStateChanged event = new GameStateChanged();
+    event.setGameState(state);
+    capture.onGameStateChanged(event);
+  }
+
+  private void hitpoints(int level) {
+    when(client.getBoostedSkillLevel(Skill.HITPOINTS)).thenReturn(level);
+    capture.onStatChanged(new StatChanged(Skill.HITPOINTS, 0, 99, level));
+  }
+
+  private void move(int x, int y) {
+    when(player.getWorldLocation()).thenReturn(new WorldPoint(x, y, 0));
+    var view = player.getWorldView();
+    when(view.getBaseX()).thenReturn(x);
+    when(view.getBaseY()).thenReturn(y);
+  }
+
+  private ReplayClip collect() throws Exception {
+    TimeUnit.MILLISECONDS.sleep(100);
+    capture.onClientTick(new ClientTick());
+    return clips.poll(5, TimeUnit.SECONDS);
+  }
+
+  @Test public void aRepeatedDeathAfterTheRespawnMakesNoSecondClip() throws Exception {
+    hitpoints(40);
+    fight();
+    hitpoints(0);
+    assertEquals(List.of(false), marks);
+    state(GameState.LOADING);
+    assertNotNull(collect());
+    move(3200, 3200);
+    state(GameState.LOGGED_IN);
+    hitpoints(99);
+    capture.onGameTick(new GameTick());
+    capture.onActorDeath(new ActorDeath(player));
+    assertEquals(List.of(false), marks);
+    capture.onClientTick(new ClientTick());
+    assertNull(clips.poll(200, TimeUnit.MILLISECONDS));
+  }
+
+  @Test public void aDeathFirstReportedAfterTheRespawnShowsTheFight() throws Exception {
+    move(3095, 9832);
+    fight();
+    state(GameState.LOADING);
+    move(3200, 3200);
+    when(client.getBoostedSkillLevel(Skill.HITPOINTS)).thenReturn(99);
+    state(GameState.LOGGED_IN);
+    capture.onGameTick(new GameTick());
+    capture.onActorDeath(new ActorDeath(player));
+    ReplayClip clip = collect();
+    assertNotNull(clip);
+    assertTrue(clip.frames.stream().allMatch(f -> f.state.actor.x == 3095));
+    assertEquals(0, clip.frames.get(clip.frames.size() - 1).state.hp);
+  }
+
+  @Test public void aDeathReportedWhileLoadingShowsTheFight() throws Exception {
+    hitpoints(40);
+    fight();
+    state(GameState.LOADING);
+    hitpoints(0);
+    assertEquals(List.of(false), marks);
+    ReplayClip clip = collect();
+    assertNotNull(clip);
+    assertEquals(0, clip.frames.get(clip.frames.size() - 1).state.hp);
   }
 }

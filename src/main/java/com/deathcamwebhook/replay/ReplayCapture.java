@@ -1,5 +1,6 @@
 package com.deathcamwebhook.replay;
 
+import com.deathcamwebhook.DeathSignals;
 import com.deathcamwebhook.FrameCost;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
@@ -42,6 +43,7 @@ public final class ReplayCapture implements AutoCloseable {
     thread.setDaemon(true);
     return thread;
   });
+  private final DeathSignals deaths = new DeathSignals();
   private NPC opponent;
   private ActorData lastPlayer, lastOpponent;
   private OverheadData lastOverheads;
@@ -624,7 +626,25 @@ public final class ReplayCapture implements AutoCloseable {
 
   @Subscribe
   public void onActorDeath(ActorDeath e) {
-    if (e.getActor() != client.getLocalPlayer() || marked) return;
+    if (e.getActor() == client.getLocalPlayer()
+        && deaths.death(client.getBoostedSkillLevel(Skill.HITPOINTS), now())) died();
+  }
+
+  // Can arrive before ActorDeath, or be the only signal before the respawn loads.
+  @Subscribe
+  public void onStatChanged(StatChanged e) {
+    if (e.getSkill() == Skill.HITPOINTS && deaths.hitpoints(e.getBoostedLevel(), now())) died();
+  }
+
+  private void died() {
+    if (marked) return;
+    if (client.getGameState() == GameState.LOADING && client.getLocalPlayer() != null && enabled.getAsBoolean()) {
+      long t = now();
+      marked = true;
+      listener.marked(false);
+      submit(() -> recorder.diedBeforeLeaving(t));
+      return;
+    }
     Sample sample = new Sample();
     sample.death = true;
     observe(sample, null, false);
@@ -632,9 +652,11 @@ public final class ReplayCapture implements AutoCloseable {
 
   @Subscribe
   public void onGameStateChanged(GameStateChanged e) {
-    if (e.getGameState() == GameState.LOGGED_IN) return;
+    GameState state = e.getGameState();
+    if (state == GameState.LOGGED_IN) return;
     long t = now();
     clearCapture();
+    if (state != GameState.LOADING) deaths.reset();
     submit(() -> recorder.leave(t));
   }
 }

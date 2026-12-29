@@ -13,9 +13,11 @@ import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
+import net.runelite.api.Skill;
 import net.runelite.api.events.ActorDeath;
 import net.runelite.api.events.CommandExecuted;
 import net.runelite.api.events.GameStateChanged;
+import net.runelite.api.events.StatChanged;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
@@ -57,6 +59,7 @@ public class DeathCamPlugin extends Plugin
 	private FrameRecorder recorder;
 	private ClipPoster poster;
 	private final FrameCost cost = new FrameCost();
+	private final DeathSignals deaths = new DeathSignals();
 	private volatile boolean running;
 	/** A death whose last seconds are still being filmed. */
 	private volatile boolean filming;
@@ -77,6 +80,7 @@ public class DeathCamPlugin extends Plugin
 			this::getPluginDirectory, () -> running);
 		recorder = new FrameRecorder(client, drawManager, config, captureExecutor, cost);
 		filming = false;
+		deaths.reset();
 		running = true;
 		recorder.start();
 	}
@@ -101,8 +105,13 @@ public class DeathCamPlugin extends Plugin
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
+		GameState state = event.getGameState();
+		if (state != GameState.LOGGED_IN && state != GameState.LOADING)
+		{
+			deaths.reset();
+		}
 		// Logging out right after a death must not lose the clip
-		if (event.getGameState() == GameState.LOGIN_SCREEN && !filming)
+		if (state == GameState.LOGIN_SCREEN && !filming)
 		{
 			recorder.clear();
 		}
@@ -111,7 +120,18 @@ public class DeathCamPlugin extends Plugin
 	@Subscribe
 	public void onActorDeath(ActorDeath event)
 	{
-		if (event.getActor() == client.getLocalPlayer())
+		if (event.getActor() == client.getLocalPlayer()
+			&& deaths.death(client.getBoostedSkillLevel(Skill.HITPOINTS), System.currentTimeMillis()))
+		{
+			film(false);
+		}
+	}
+
+	/** Can arrive before ActorDeath, or be the only signal before the respawn. */
+	@Subscribe
+	public void onStatChanged(StatChanged event)
+	{
+		if (event.getSkill() == Skill.HITPOINTS && deaths.hitpoints(event.getBoostedLevel(), System.currentTimeMillis()))
 		{
 			film(false);
 		}

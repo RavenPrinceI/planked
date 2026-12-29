@@ -40,6 +40,15 @@ Turn on one at a time, then in the game chat:
 The 3D clip is a reconstruction: it has no inventory, chat box or other interface, and unusual effects may be
 missing or look different. It ends early if you respawn, teleport or log out.
 
+## Changes
+
+**0.2.1**
+
+- A death that the game reports twice no longer posts a second clip.
+- Death Cam 3D: a death first reported after the respawn now shows the fight, not Death's Office.
+- Death Cam 3D: a map load in the last 10 seconds no longer cuts off the start of the clip.
+- Death Cam 3D: scenery that won't load is left out after 3 seconds without progress.
+
 ## Privacy
 
 - Neither version records your desktop. Both are off without a webhook URL.

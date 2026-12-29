@@ -20,7 +20,12 @@ import com.deathcamwebhook.replay.ReplayCrowd.Member;
 final class ReplayRecorder {
   /** Outfits kept free for the player, so a crowd can never use them all. */
   private static final int RESERVED_LOOKS = 64;
-  private final Deque<Observation> history = new ArrayDeque<>();
+  /** How late a death can be reported after the respawn, measured from the last moment before it. */
+  private static final long LATE_DEATH_MILLIS = 5_000;
+  private Deque<Observation> history = new ArrayDeque<>();
+  /** What was recorded before the player last left the scene, and when that was. */
+  private Deque<Observation> parked;
+  private long parkedAt;
   private Observation marker;
   private long end;
 
@@ -36,17 +41,75 @@ final class ReplayRecorder {
       return next.world == sample.world && next.revision == sample.revision && next.name.equals(sample.name)
           && next.plane == sample.plane && Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) <= 24;
     }
+
+    /** Like {@link #continues}, but for after a load, when an instance may have been rebuilt differently. */
+    boolean resumes(Sample next) {
+      return continues(next) && sameChunks(state.actor, sample.chunks, next.state.actor, next.chunks);
+    }
+
+    /** Compares the 5x5 map chunks around each position where they overlap. */
+    private static boolean sameChunks(ActorData a, int[] from, ActorData b, int[] to) {
+      if (from == null || to == null) return from == to;
+      int dx = (b.x >> 3) - (a.x >> 3), dy = (b.y >> 3) - (a.y >> 3), known = 0;
+      for (int i = 0; i < 5; i++)
+        for (int j = 0; j < 5; j++) {
+          int u = i - dx, v = j - dy;
+          if (u < 0 || u >= 5 || v < 0 || v >= 5) continue;
+          int before = from[i * 5 + j], after = to[u * 5 + v];
+          if (before == -1 || after == -1) continue; // Empty, or past the edge of what was loaded
+          if (before != after) return false;
+          known++;
+        }
+      return known > 0;
+    }
   }
 
   void reset() {
     history.clear();
+    parked = null;
     marker = null;
   }
 
-  /** The player left the scene. A clip in progress ends here, otherwise the next one starts afresh. */
+  /**
+   * The player left the scene. A clip in progress ends here. Otherwise the recording is set aside, in case the
+   * player is still in the same place after a load, or turns out to have died just before.
+   */
   void leave(long now) {
-    if (marker == null) history.clear();
-    else end = Math.min(end, Math.max(marker.time + 1, now));
+    if (marker != null) {
+      end = Math.min(end, Math.max(marker.time + 1, now));
+    } else if (!history.isEmpty()) {
+      parked = history;
+      parkedAt = now;
+      history = new ArrayDeque<>();
+    }
+  }
+
+  /** The player died, but had already left the scene. Marks the last moment before that. */
+  void diedBeforeLeaving(long now) {
+    if (marker != null || parked == null || now - parked.getLast().time > LATE_DEATH_MILLIS) return;
+    history = parked;
+    parked = null;
+    Observation last = history.removeLast();
+    marker = new Observation(last.time, last.sample, snapshot(last.state, 0, false));
+    history.addLast(marker);
+    end = Math.min(marker.time + AFTER, Math.max(marker.time + 1, parkedAt));
+  }
+
+  /** Picks up what was set aside, if it belongs with this sample. True if that already covers this death. */
+  private boolean resume(long now, Sample sample) {
+    if (parked == null || marker != null) return false;
+    Observation last = parked.getLast();
+    if (now - last.time > BEFORE) {
+      parked = null;
+    } else if (history.isEmpty() && last.resumes(sample)) {
+      history = parked;
+      parked = null;
+    } else if (sample.death && (sample.state.hp > 0 || last.state.hp == 0) && last.sample.name.equals(sample.name)) {
+      // Alive again, or dead since before the move, so it didn't happen here
+      diedBeforeLeaving(now);
+      return marker != null;
+    }
+    return false;
   }
 
   boolean recording() { return marker != null; }
@@ -60,11 +123,13 @@ final class ReplayRecorder {
       leave(now);
       if (marker != null) return;
     }
+    if (resume(now, sample)) return;
     State state = sample.death ? snapshot(sample.state, 0, false) : sample.state;
     Observation event = new Observation(now, sample, state);
     if (marker == null && (sample.death || sample.test)) {
       marker = event;
       end = now + AFTER;
+      parked = null;
     }
     if (marker == null) {
       long start = now - BEFORE;
