@@ -12,13 +12,38 @@ There is no server, account or extra software: your client records, draws, encod
 You get the 10 seconds before the death and up to 4 seconds after, as a 960x540 MP4 with your HP and Prayer
 along the bottom. It ends early if you respawn, teleport or log out.
 
-A second after you die, a random insult appears along the top. If the clip ended early, its last moment is held long
-enough to read it. In the settings you can turn insults off, or write your own, one per line, to replace the
-built-in ones. `%USERNAME%` and `%KILLER%` are filled in.
+A second after you die, text appears along the top. If the clip ended early, its last moment is held long enough
+to read it. Everything here is optional; for just the video, untick **Show an insult** and set the death count to
+**Off**.
+
+- **Insults** are picked at random from a built-in list. Write your own, one per line, to replace it.
+- **Situational insults** react to how you died. Choose which situations count and how often to react. To write your
+  own for a situation, start the line with its tag:
+
+      [food] eat something, %USERNAME%
+
+  | Tag | Used when |
+  | --- | --- |
+  | `[food]` | you had two or more pieces of food (or Saradomin brews) left |
+  | `[prayer]` | you had no prayer points left, at level 43 or higher |
+  | `[spec]` | your special attack was at 100% |
+  | `[pvp]` | another player killed you, in the Wilderness or on a PvP world |
+  | `[skull]` | you were skulled |
+  | `[weak]` | the monster was less than half your combat level |
+  | `[again]` | the same thing killed you last time |
+  | `[soon]` | your last death was under 10 minutes ago |
+  | `[streak]` | it was at least your third death today |
+
+- **Death count** shows a line such as "Plank #3 today", for today, all time or both. It only knows about deaths that
+  happened while the plugin was recording, and is kept per account in your RuneLite profile.
+
+Insults can use `%USERNAME%`, `%KILLER%`, `%LEVEL%` (the killer's), `%FOOD%`, `%TODAY%` and `%TOTAL%`. The Discord
+message can use `%USERNAME%`, `%KILLER%`, `%WORLD%`, `%TODAY%`, `%TOTAL%` and `%INSULT%`. The killer is a best guess:
+whoever was attacking you at that moment.
 
 Two commands for the game chat:
 
-- `::planktest` posts a clip as if you had just died.
+- `::planktest` posts a clip as if you had just died. It is not added to the death count.
 - `::plankperf` shows how much time the plugin has taken from the game since you last asked.
 
 ## How it works

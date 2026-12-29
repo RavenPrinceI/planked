@@ -23,10 +23,10 @@ public final class ReplayVideo implements VideoSource {
   private static final Color SHADE = new Color(0, 0, 0, 0xA0);
   private static final int[] RGB_MASKS = {0xff0000, 0xff00, 0xff};
   private static final Color INSULT = new Color(0xFFD000);
-  /** Milliseconds from death to the insult, and to the end of a clip that has one. */
-  private static final int INSULT_AFTER = 1000, INSULT_END = 4000, SLAM = 160;
+  /** Milliseconds from death to the insult and death count, and to the end of a clip that has either. */
+  private static final int TEXT_AFTER = 1000, TEXT_END = 4000, SLAM = 160;
   private final ReplayClip clip;
-  private final String insult;
+  private final String insult, count;
   private final int death, hold, end;
   private final ReplayScene scene;
   private final ReplayRaster raster = new ReplayRaster();
@@ -34,13 +34,15 @@ public final class ReplayVideo implements VideoSource {
   private final Font font;
   private final int fps;
 
-  private ReplayVideo(ReplayClip clip, String insult, int fps, Font font) {
+  private ReplayVideo(ReplayClip clip, String insult, String count, int fps, Font font) {
     this.clip = clip;
     this.insult = insult;
-    // With an insult, a clip cut short by a respawn stays on its last moment long enough to read it
+    this.count = count;
+    boolean plain = insult.isEmpty() && count.isEmpty();
+    // With something to read, a clip cut short by a respawn stays on its last moment long enough to read it
     death = clip.deathTime();
-    hold = insult.isEmpty() ? clip.duration : clip.lastMoment();
-    end = insult.isEmpty() ? clip.duration : Math.max(clip.duration, death + INSULT_END);
+    hold = plain ? clip.duration : clip.lastMoment();
+    end = plain ? clip.duration : Math.max(clip.duration, death + TEXT_END);
     this.fps = fps;
     this.font = font;
     scene = new ReplayScene(clip);
@@ -54,11 +56,11 @@ public final class ReplayVideo implements VideoSource {
    * Collects models from the game's cache, a couple of milliseconds per tick on the game thread, then hands over
    * the video on the worker. Gives null if the player's model could not be loaded.
    */
-  public static void load(ReplayClip clip, boolean followCamera, String insult, int fps, Font font, Client client, ClientThread game,
+  public static void load(ReplayClip clip, boolean followCamera, String insult, String count, int fps, Font font, Client client, ClientThread game,
       FrameTimer cost, Executor worker, BooleanSupplier running, Consumer<ReplayVideo> done) {
     clip.followCamera = followCamera;
     worker.execute(() -> {
-      ReplayVideo video = new ReplayVideo(clip, insult, fps, font);
+      ReplayVideo video = new ReplayVideo(clip, insult, count, fps, font);
       CacheRequest request = video.scene.assets();
       game.invokeLater(() -> {
         AssetJob job = new AssetJob(client, new SceneAssets(video.scene, worker, running, () -> {
@@ -85,13 +87,24 @@ public final class ReplayVideo implements VideoSource {
     int time = (int) Math.min(end, clip.availableFrom + index * 1000L / fps);
     scene.renderPixels(raster, Math.min(hold, time));
     caption(time);
-    if (!insult.isEmpty() && time >= death + INSULT_AFTER) insult(time - death - INSULT_AFTER);
+    if (time >= death + TEXT_AFTER) verdict(time - death - TEXT_AFTER);
     System.arraycopy(raster.rgb, 0, argb, 0, argb.length);
   }
 
-  /** Slams in along the top, clear of the player in the middle. */
-  private void insult(int age) {
+  /** The insult slams in along the top, clear of the player in the middle, with the death count below it. */
+  private void verdict(int age) {
     Graphics2D g = image.createGraphics();
+    int y = insult.isEmpty() ? 0 : insult(g, age);
+    if (!count.isEmpty() && (insult.isEmpty() || age >= SLAM)) {
+      g.setFont(font.deriveFont(font.getSize2D() * 2));
+      FontMetrics fm = g.getFontMetrics();
+      text(g, count, y + (y == 0 ? fm.getHeight() / 2 : 0) + fm.getAscent(), 2, Color.WHITE);
+    }
+    g.dispose();
+  }
+
+  /** Returns where the text ends. */
+  private int insult(Graphics2D g, int age) {
     int room = ReplayRaster.WIDTH * 9 / 10, size = 4;
     List<String> lines;
     do {
@@ -103,14 +116,18 @@ public final class ReplayVideo implements VideoSource {
     FontMetrics fm = g.getFontMetrics();
     int y = fm.getHeight() / 2 + fm.getAscent();
     for (String line : lines) {
-      int x = (ReplayRaster.WIDTH - fm.stringWidth(line)) / 2;
-      g.setColor(Color.BLACK);
-      g.drawString(line, x + size, y + size);
-      g.setColor(INSULT);
-      g.drawString(line, x, y);
+      text(g, line, y, size, INSULT);
       y += fm.getHeight();
     }
-    g.dispose();
+    return y - fm.getAscent();
+  }
+
+  private static void text(Graphics2D g, String line, int y, int shadow, Color color) {
+    int x = (ReplayRaster.WIDTH - g.getFontMetrics().stringWidth(line)) / 2;
+    g.setColor(Color.BLACK);
+    g.drawString(line, x + shadow, y + shadow);
+    g.setColor(color);
+    g.drawString(line, x, y);
   }
 
   static List<String> wrap(String text, FontMetrics fm, int width) {

@@ -44,6 +44,8 @@ public class PlankedPlugin extends Plugin implements ReplayCapture.Listener
 	@Inject
 	private PlankedConfig config;
 	@Inject
+	private ConfigManager configManager;
+	@Inject
 	private EventBus eventBus;
 	@Inject
 	private OkHttpClient httpClient;
@@ -53,6 +55,20 @@ public class PlankedPlugin extends Plugin implements ReplayCapture.Listener
 	private ScheduledExecutorService scheduler;
 
 	private final FrameCost cost = new FrameCost();
+	private final DeathLog deaths = new DeathLog(new DeathLog.Store()
+	{
+		@Override
+		public String get(String key)
+		{
+			return configManager.getRSProfileConfiguration(PlankedConfig.GROUP, key);
+		}
+
+		@Override
+		public void set(String key, String value)
+		{
+			configManager.setRSProfileConfiguration(PlankedConfig.GROUP, key, value);
+		}
+	});
 	private ReplayCapture capture;
 	private ExecutorService renderer;
 	private ClipPoster poster;
@@ -101,8 +117,7 @@ public class PlankedPlugin extends Plugin implements ReplayCapture.Listener
 	@Override
 	public void marked(boolean test)
 	{
-		death = DeathInfo.capture(client, config.webhookUrl(), config.message(),
-			config.insult() ? insults.next(config.ownInsults()) : "", test);
+		death = DeathInfo.capture(client, config, insults, deaths, test);
 	}
 
 	@Override
@@ -118,8 +133,8 @@ public class PlankedPlugin extends Plugin implements ReplayCapture.Listener
 		}
 		try
 		{
-			ReplayVideo.load(clip, config.followCamera(), info.getInsult(), fps, FontManager.getRunescapeBoldFont(), client,
-				clientThread, this::timed, renderer, () -> current.running, video ->
+			ReplayVideo.load(clip, config.followCamera(), info.getInsult(), info.getCount(), fps,
+				FontManager.getRunescapeBoldFont(), client, clientThread, this::timed, renderer, () -> current.running, video ->
 				{
 					if (video == null)
 					{

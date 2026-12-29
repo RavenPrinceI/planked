@@ -1,7 +1,10 @@
 package com.planked;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /** Picks the line that is written across the end of a clip. */
@@ -74,13 +77,23 @@ class Insults
 		this.random = random;
 	}
 
-	/** Lines written by the player, one per row, replace the built-in ones. Doesn't give the same line twice running. */
-	String next(String ownLines)
+	/**
+	 * Lines written by the player, one per row, replace the built-in ones of the same kind. A line for one of the
+	 * situations is used in the given percentage of cases. Doesn't give the same line twice running if it can help it.
+	 */
+	String next(String ownLines, Set<Situation> situations, int percent)
 	{
-		List<String> own = ownLines.lines().map(String::trim).filter(line -> !line.isEmpty())
-			.map(line -> line.length() > MAX_LENGTH ? line.substring(0, MAX_LENGTH) : line)
-			.distinct().collect(Collectors.toList());
-		List<String> lines = own.isEmpty() ? BUILT_IN : own;
+		Situation situation = null;
+		if (!situations.isEmpty() && random.nextInt(100) < percent)
+		{
+			List<Situation> choices = new ArrayList<>(situations);
+			situation = choices.get(random.nextInt(choices.size()));
+		}
+		List<String> lines = own(ownLines, situation);
+		if (lines.isEmpty())
+		{
+			lines = situation == null ? BUILT_IN : situation.getLines();
+		}
 		int pick = random.nextInt(lines.size());
 		if (lines.get(pick).equals(last))
 		{
@@ -88,5 +101,29 @@ class Insults
 		}
 		last = lines.get(pick);
 		return last;
+	}
+
+	/** The player's lines for a situation, or their general ones if it is null. */
+	private static List<String> own(String ownLines, Situation situation)
+	{
+		return ownLines.lines().map(String::trim)
+			.filter(line -> situation(line) == situation)
+			.map(line -> situation == null ? line : line.substring(situation.getTag().length() + 2).trim())
+			.filter(line -> !line.isEmpty())
+			.map(line -> line.length() > MAX_LENGTH ? line.substring(0, MAX_LENGTH) : line)
+			.distinct().collect(Collectors.toList());
+	}
+
+	private static Situation situation(String line)
+	{
+		String lower = line.toLowerCase(Locale.ROOT);
+		for (Situation situation : Situation.values())
+		{
+			if (lower.startsWith("[" + situation.getTag() + "]"))
+			{
+				return situation;
+			}
+		}
+		return null;
 	}
 }
