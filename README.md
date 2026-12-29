@@ -84,6 +84,7 @@ Needs a JDK (11 or newer).
   which includes RuneLite's cache readers and Creators Kit's palettes.
 - H.264 encoder and MP4 writer: [Death Recap](https://github.com/M4S4T0-V01D/death-recap).
 
-Planked is under the BSD 2-Clause [license](LICENSE), as are all of these; see [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES). The webhook behaviour is modelled on
-[Dink](https://github.com/pajlads/DinkPlugin), but no Dink code is used.
-The icon is the plank from Old School RuneScape, © Jagex Ltd.
+Planked is under the BSD 2-Clause [license](LICENSE), as are all of these; see
+[THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES). The webhook behaviour is modelled on
+[Dink](https://github.com/pajlads/DinkPlugin), but no Dink code is used. The icon is the plank from
+Old School RuneScape, © Jagex Ltd.
