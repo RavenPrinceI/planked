@@ -8,7 +8,7 @@ import net.runelite.api.Client;
 import net.runelite.api.Model;
 import net.runelite.api.TextureProvider;
 
-/** Only the receiving client's game thread can request RuneLite cache assets and native poses. */
+/** Loads what a clip needs from the game's cache, a little per tick, on the game thread. */
 final class AssetJob implements BooleanSupplier {
   private static final long SLICE_NANOS = 2_000_000L;
   private final Client client;

@@ -3,6 +3,8 @@
 A RuneLite plugin that posts a 3D replay of your death, with an insult on top, straight to your own Discord webhook.
 There is no server, account or extra software: your client records, draws, encodes and uploads the clip itself.
 
+![The end of a replay, with an insult and a death count](docs/replay.gif)
+
 ## Setup
 
 1. In Discord: channel settings > Integrations > Webhooks > New Webhook > Copy URL.
@@ -15,6 +17,8 @@ along the bottom. It ends early if you respawn, teleport or log out.
 A second after you die, text appears along the top. If the clip ended early, its last moment is held long enough
 to read it. Everything here is optional; for just the video, untick **Show an insult** and set the death count to
 **Off**.
+
+![Settings](docs/settings.png)
 
 - **Insults** are picked at random from a built-in list. Write your own, one per line, to replace it.
 - **Situational insults** react to how you died. Choose which situations count and how often to react. To write your
@@ -64,6 +68,7 @@ or look different, and scenery that won't load is left out.
 
 - Nothing is recorded without a webhook URL.
 - Your screen, chat and other windows are never recorded. Nearby players' characters can appear, without names.
+- If a player kills you, `%KILLER%` in the insult or message is their name.
 - Anyone with your webhook URL can post to your channel. Treat it like a password.
 
 ## Development
@@ -79,5 +84,6 @@ Needs a JDK (11 or newer).
   which includes RuneLite's cache readers and Creators Kit's palettes.
 - H.264 encoder and MP4 writer: [Death Recap](https://github.com/M4S4T0-V01D/death-recap).
 
-All are BSD 2-Clause; see THIRD-PARTY-NOTICES. The webhook behaviour is modelled on
+Planked is under the BSD 2-Clause [license](LICENSE), as are all of these; see [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES). The webhook behaviour is modelled on
 [Dink](https://github.com/pajlads/DinkPlugin), but no Dink code is used.
+The icon is the plank from Old School RuneScape, © Jagex Ltd.

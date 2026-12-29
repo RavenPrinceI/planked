@@ -9,7 +9,7 @@ import com.planked.replay.cache.definitions.*;
 import com.planked.replay.cache.definitions.loaders.*;
 import com.planked.replay.cache.region.*;
 
-/** Rebuild the recorded map window from JS5 map groups on the receiving client. */
+/** Rebuild the recorded map window from the map files in the game's cache. */
 final class ReplayLand {
   private static final Logger LOG = LoggerFactory.getLogger(ReplayLand.class);
   private static final int SIZE = ReplayGround.SIDE;

@@ -7,7 +7,7 @@ import com.planked.replay.CacheRequest.Pose;
 import com.planked.replay.cache.definitions.*;
 import com.planked.replay.cache.definitions.loaders.*;
 
-/** Builds private, lit models from the viewer's cache. Called only on RuneLite's client thread. */
+/** Builds private, lit models from the game's cache. Called only on RuneLite's client thread. */
 final class SceneModels {
   private static final int HUMAN_READY = 808, HUMAN_WALK = 819, HUMAN_RUN = 824;
   private final Set<Integer> sentTextures = new HashSet<>();
