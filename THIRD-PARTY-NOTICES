@@ -1,4 +1,4 @@
-The H.264 encoder and MP4 writer in com.deathcamwebhook.video come from Death Recap
+The H.264 encoder and MP4 writer in com.planked.video come from Death Recap
 https://github.com/M4S4T0-V01D/death-recap (commit fb9243d):
 
 BSD 2-Clause License
@@ -29,7 +29,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 -----
 
-The 3D replay code in com.deathcamwebhook.replay is a cut-down, modified copy of HC Kill Cam
+The 3D replay code in com.planked.replay is a cut-down, modified copy of HC Kill Cam
 https://github.com/Dextiz/hcw-killcam (commit 328d6805ce171a076e036a0aa777196789356831):
 
 BSD 2-Clause License
@@ -60,7 +60,7 @@ POSSIBILITY OF SUCH DAMAGE.
 
 -----
 
-HC Kill Cam includes the following. Here the cache readers are in com.deathcamwebhook.replay.cache.
+HC Kill Cam includes the following. Here the cache readers are in com.planked.replay.cache.
 
 RuneLite cache readers
 

@@ -14,7 +14,7 @@ repositories {
 }
 
 def runeLiteVersion = 'latest.release'
-def pluginMainClass = 'com.deathcamwebhook.DevClient'
+def pluginMainClass = 'com.planked.DevClient'
 
 dependencies {
 	compileOnly group: 'net.runelite', name:'client', version: runeLiteVersion
@@ -28,7 +28,7 @@ dependencies {
 	testImplementation group: 'net.runelite', name:'jshell', version: runeLiteVersion
 }
 
-group = 'com.deathcamwebhook'
+group = 'com.planked'
 
 tasks.withType(JavaCompile).configureEach {
 	options.encoding = 'UTF-8'

@@ -1,21 +1,25 @@
-# Death Cam 3D
+# Planked
 
-A RuneLite plugin that posts a 3D replay of your death straight to your own Discord webhook.
+A RuneLite plugin that posts a 3D replay of your death, with an insult on top, straight to your own Discord webhook.
 There is no server, account or extra software: your client records, draws, encodes and uploads the clip itself.
 
 ## Setup
 
 1. In Discord: channel settings > Integrations > Webhooks > New Webhook > Copy URL.
-2. In RuneLite: open **Death Cam 3D** settings and paste the URL.
+2. In RuneLite: open **Planked** settings and paste the URL.
 3. Die.
 
 You get the 10 seconds before the death and up to 4 seconds after, as a 960x540 MP4 with your HP and Prayer
 along the bottom. It ends early if you respawn, teleport or log out.
 
+A second after you die, a random insult appears along the top. If the clip ended early, its last moment is held long
+enough to read it. In the settings you can turn insults off, or write your own, one per line, to replace the
+built-in ones. `%USERNAME%` and `%KILLER%` are filled in.
+
 Two commands for the game chat:
 
-- `::deathcamtest` posts a clip as if you had just died.
-- `::deathcamperf` shows how much time the plugin has taken from the game since you last asked.
+- `::planktest` posts a clip as if you had just died.
+- `::plankperf` shows how much time the plugin has taken from the game since you last asked.
 
 ## How it works
 
