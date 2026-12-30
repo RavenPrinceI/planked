@@ -27,6 +27,7 @@ import okhttp3.OkHttpClient;
 @Slf4j
 @PluginDescriptor(
 	name = PlankedPlugin.NAME,
+	internalName = PlankedConfig.GROUP,
 	description = "Posts a 3D replay of your death, with an insult on top, to your own Discord webhook",
 	tags = {"death", "video", "clip", "replay", "discord", "webhook", "hardcore", "killcam"}
 )

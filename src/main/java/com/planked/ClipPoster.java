@@ -102,7 +102,7 @@ class ClipPoster
 			}
 			return true;
 		}
-		catch (IOException e)
+		catch (IOException | RuntimeException e)
 		{
 			log.warn("Unable to save death clip", e);
 			return false;
