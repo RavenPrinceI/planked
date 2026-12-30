@@ -139,6 +139,34 @@ public class ReplayRecorderTest {
     assertTrue(recorder.finish().frames.stream().allMatch(f -> f.state.actor.x == 3200));
   }
 
+  @Test public void staleHitpointsRightAfterActorDeathDoesNotFreezeTheClip() {
+    play(0, 9_900);
+    // ActorDeath arrives while Hitpoints still reads 25, followed by another sample before StatChanged sets 0.
+    ReplayCapture.Sample death = at(3200);
+    death.death = true;
+    death.state.hp = 25;
+    recorder.sample(10_000, death);
+
+    ReplayCapture.Sample stale = at(3200);
+    stale.state.hp = 25;
+    recorder.sample(10_020, stale);
+
+    for (long t = 10_100; t <= 12_400; t += 100) {
+      ReplayCapture.Sample falling = at(3200);
+      falling.state.hp = 0;
+      recorder.sample(t, falling);
+    }
+    // In-place respawn at 12_500 should still freeze right before the respawn, not at 10_000.
+    ReplayCapture.Sample respawn = at(3200);
+    respawn.state.hp = 99;
+    recorder.sample(12_500, respawn);
+    recorder.leave(12_600);
+
+    ReplayClip clip = recorder.finish();
+    assertEquals(0, clip.frames.get(clip.frameAt(10_020)).state.hp);
+    assertEquals(12_400, clip.lastMoment());
+  }
+
   @Test public void aDeathRightAfterATeleportStaysThere() {
     play(0, 29_900);
     recorder.leave(30_000);

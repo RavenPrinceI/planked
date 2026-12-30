@@ -22,11 +22,14 @@ final class ReplayRecorder {
   private static final int RESERVED_LOOKS = 64;
   /** How late a death can be reported after the respawn, measured from the last moment before it. */
   private static final long LATE_DEATH_MILLIS = 5_000;
+  /** How long Hitpoints can lag behind ActorDeath before a non-zero reading means a respawn. */
+  private static final long HP_SYNC_MILLIS = 1_200;
   private Deque<Observation> history = new ArrayDeque<>();
   /** What was recorded before the player last left the scene, and when that was. */
   private Deque<Observation> parked;
   private long parkedAt;
   private Observation marker;
+  private boolean zeroHpSeen;
   private long end;
 
   @RequiredArgsConstructor
@@ -68,6 +71,7 @@ final class ReplayRecorder {
     history.clear();
     parked = null;
     marker = null;
+    zeroHpSeen = false;
   }
 
   /**
@@ -91,6 +95,7 @@ final class ReplayRecorder {
     parked = null;
     Observation last = history.removeLast();
     marker = new Observation(last.time, last.sample, snapshot(last.state, 0, false));
+    zeroHpSeen = true;
     history.addLast(marker);
     end = Math.min(marker.time + AFTER, Math.max(marker.time + 1, parkedAt));
   }
@@ -124,10 +129,19 @@ final class ReplayRecorder {
       if (marker != null) return;
     }
     if (resume(now, sample)) return;
-    State state = sample.death ? snapshot(sample.state, 0, false) : sample.state;
+    boolean clampZero = sample.death;
+    if (marker != null && marker.sample.death) {
+      if (sample.state.hp == 0) {
+        zeroHpSeen = true;
+      } else if (!zeroHpSeen && now - marker.time < HP_SYNC_MILLIS) {
+        clampZero = true;
+      }
+    }
+    State state = clampZero ? snapshot(sample.state, 0, false) : sample.state;
     Observation event = new Observation(now, sample, state);
     if (marker == null && (sample.death || sample.test)) {
       marker = event;
+      zeroHpSeen = sample.death && sample.state.hp == 0;
       end = now + AFTER;
       parked = null;
     }
