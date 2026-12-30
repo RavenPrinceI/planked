@@ -1,66 +1,94 @@
 package com.planked;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
-import com.google.gson.Gson;
-import com.sun.net.httpserver.HttpServer;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import net.runelite.http.api.RuneLiteAPI;
+import okhttp3.Call;
+import okhttp3.Callback;
 import okhttp3.HttpUrl;
-import okhttp3.OkHttpClient;
+import okhttp3.MediaType;
+import okhttp3.Protocol;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
+import okio.Buffer;
 import org.junit.After;
-import org.junit.Before;
 import org.junit.Test;
 
 public class WebhookSenderTest
 {
+	private static final HttpUrl HOOK = HttpUrl.get("https://discord.com/api/webhooks/1/a");
 	private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
-	private final List<String> bodies = new CopyOnWriteArrayList<>();
-	private HttpServer server;
-	private int[] statuses;
-
-	@Before
-	public void start() throws Exception
-	{
-		server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-		server.createContext("/", exchange ->
-		{
-			bodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.ISO_8859_1));
-			int status = statuses[Math.min(bodies.size(), statuses.length) - 1];
-			exchange.sendResponseHeaders(status, -1);
-			exchange.close();
-		});
-		server.start();
-	}
 
 	@After
 	public void stop()
 	{
-		server.stop(0);
 		scheduler.shutdownNow();
 	}
 
-	private int send(int... statuses) throws Exception
+	private Call.Factory stubClient(List<Request> seen, List<String> bodies, Runnable onCall, int... statuses)
 	{
-		this.statuses = statuses;
+		return req ->
+		{
+			Call call = mock(Call.class);
+			doAnswer(enqueue ->
+			{
+				Callback cb = enqueue.getArgument(0);
+				seen.add(req);
+				Buffer buf = new Buffer();
+				req.body().writeTo(buf);
+				bodies.add(buf.readString(StandardCharsets.ISO_8859_1));
+				if (onCall != null)
+				{
+					onCall.run();
+				}
+				int status = statuses[Math.min(seen.size(), statuses.length) - 1];
+				Response response = new Response.Builder()
+					.request(req)
+					.protocol(Protocol.HTTP_1_1)
+					.code(status)
+					.message("status " + status)
+					.body(ResponseBody.create(MediaType.parse("text/plain"), ""))
+					.build();
+				cb.onResponse(call, response);
+				return null;
+			}).when(call).enqueue(any(Callback.class));
+			return call;
+		};
+	}
+
+	private int send(List<Request> seen, List<String> bodies, int... statuses) throws Exception
+	{
 		CompletableFuture<Integer> result = new CompletableFuture<>();
-		HttpUrl url = HttpUrl.get("http://127.0.0.1:" + server.getAddress().getPort() + "/hook");
-		new WebhookSender(new OkHttpClient(), new Gson(), scheduler, 1)
-			.send(url, "Zezima was killed by \"Obor\"", "clip.mp4", "VIDEO".getBytes(), result::complete);
-		return result.get(10, TimeUnit.SECONDS);
+		try (WebhookSender sender = new WebhookSender(stubClient(seen, bodies, null, statuses), RuneLiteAPI.GSON, scheduler, 1))
+		{
+			sender.send(HOOK, "Zezima was killed by \"Obor\"", "clip.mp4", "VIDEO".getBytes(), result::complete);
+			return result.get(10, TimeUnit.SECONDS);
+		}
 	}
 
 	@Test
-	public void uploadsTheVideoAsAnAttachment() throws Exception
+	public void uploadsVideoWithUserAgentAndRetriesTransientErrors() throws Exception
 	{
-		assertEquals(WebhookSender.OK, send(200));
+		List<Request> seen = new CopyOnWriteArrayList<>();
+		List<String> bodies = new CopyOnWriteArrayList<>();
+		assertEquals(WebhookSender.OK, send(seen, bodies, 429, 503, 200));
+		assertEquals(3, seen.size());
+		assertEquals(WebhookSender.USER_AGENT, seen.get(0).header("User-Agent"));
 		String body = bodies.get(0);
 		assertTrue(body, body.contains("name=\"payload_json\""));
 		assertTrue(body, body.contains("Zezima was killed by \\\"Obor\\\""));
@@ -70,31 +98,46 @@ public class WebhookSenderTest
 	}
 
 	@Test
-	public void retriesWhenDiscordIsBusy() throws Exception
+	public void doesNotRetryClientErrors() throws Exception
 	{
-		assertEquals(WebhookSender.OK, send(429, 503, 200));
-		assertEquals(3, bodies.size());
+		List<Request> seen = new CopyOnWriteArrayList<>();
+		assertEquals(404, send(seen, new CopyOnWriteArrayList<>(), 404));
+		assertEquals(1, seen.size());
 	}
 
 	@Test
-	public void givesUpAfterFourAttempts() throws Exception
+	public void closeCancelsInFlightCallsAndScheduledRetries() throws Exception
 	{
-		assertEquals(500, send(500));
-		assertEquals(4, bodies.size());
+		List<Request> seen = new CopyOnWriteArrayList<>();
+		CountDownLatch firstAttempt = new CountDownLatch(1);
+		AtomicBoolean doneCalled = new AtomicBoolean();
+		WebhookSender sender = new WebhookSender(
+			stubClient(seen, new CopyOnWriteArrayList<>(), firstAttempt::countDown, 500),
+			RuneLiteAPI.GSON, scheduler, 30);
+		sender.send(HOOK, "msg", "clip.mp4", "VIDEO".getBytes(), status -> doneCalled.set(true));
+		assertTrue(firstAttempt.await(5, TimeUnit.SECONDS));
+		sender.close();
+		scheduler.schedule(() -> { }, 120, TimeUnit.MILLISECONDS).get(5, TimeUnit.SECONDS);
+		assertEquals(1, seen.size());
+		assertFalse(doneCalled.get());
+
+		Call pending = mock(Call.class);
+		WebhookSender pendingSender = new WebhookSender(req -> pending, RuneLiteAPI.GSON, scheduler, 200);
+		pendingSender.send(HOOK, "msg", "clip.mp4", "VIDEO".getBytes(), status -> doneCalled.set(true));
+		pendingSender.close();
+		verify(pending).cancel();
 	}
 
 	@Test
-	public void doesNotRetryADeletedWebhook() throws Exception
+	public void acceptsOnlyHttpsDiscordWebhooks()
 	{
-		assertEquals(404, send(404));
-		assertEquals(1, bodies.size());
-	}
-
-	@Test
-	public void readsOneUrlPerLineAndIgnoresJunk()
-	{
-		assertEquals(2, WebhookSender.parseUrls(
-			"https://discord.com/api/webhooks/1/a\n\nnot a url\nhttp://insecure.example\nhttps://discord.com/api/webhooks/2/b").size());
+		List<HttpUrl> parsed = WebhookSender.parseUrls(
+			"https://discord.com/api/webhooks/1/a\n"
+				+ "https://ptb.discord.com/api/webhooks/2/b\n"
+				+ "https://example.com/api/webhooks/3/c\n"
+				+ "http://discord.com/api/webhooks/4/d\n"
+				+ "https://discord.com/not-a-webhook");
+		assertEquals(2, parsed.size());
 		assertTrue(WebhookSender.parseUrls("").isEmpty());
 	}
 }

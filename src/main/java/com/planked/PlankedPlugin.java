@@ -19,6 +19,7 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.FontManager;
@@ -72,7 +73,9 @@ public class PlankedPlugin extends Plugin implements ReplayCapture.Listener
 	});
 	private ReplayCapture capture;
 	private ExecutorService renderer;
+	private WebhookSender sender;
 	private ClipPoster poster;
+	private volatile boolean hasWebhooks;
 	/** One per start, so work left over from before a restart stays cancelled. */
 	private Session session;
 	private volatile DeathInfo death;
@@ -100,9 +103,11 @@ public class PlankedPlugin extends Plugin implements ReplayCapture.Listener
 			thread.setPriority(Thread.MIN_PRIORITY);
 			return thread;
 		});
-		poster = new ClipPoster(NAME, client, clientThread, new WebhookSender(httpClient, gson, scheduler, RETRY_MILLIS),
+		hasWebhooks = !WebhookSender.parseUrls(config.webhookUrl()).isEmpty();
+		sender = new WebhookSender(httpClient, gson, scheduler, RETRY_MILLIS);
+		poster = new ClipPoster(NAME, client, clientThread, sender,
 			this::getPluginDirectory, () -> started.running);
-		capture = new ReplayCapture(client, () -> !config.webhookUrl().trim().isEmpty(), cost, this);
+		capture = new ReplayCapture(client, () -> hasWebhooks, cost, this);
 		eventBus.register(capture);
 	}
 
@@ -112,7 +117,17 @@ public class PlankedPlugin extends Plugin implements ReplayCapture.Listener
 		session.running = false;
 		eventBus.unregister(capture);
 		capture.close();
-		renderer.shutdown();
+		sender.close();
+		renderer.shutdownNow();
+	}
+
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		if (PlankedConfig.GROUP.equals(event.getGroup()) && "webhookUrl".equals(event.getKey()))
+		{
+			hasWebhooks = !WebhookSender.parseUrls(config.webhookUrl()).isEmpty();
+		}
 	}
 
 	@Override
@@ -165,7 +180,7 @@ public class PlankedPlugin extends Plugin implements ReplayCapture.Listener
 		if ("planktest".equalsIgnoreCase(event.getCommand()))
 		{
 			poster.tell(capture.test() ? "test clip started. It ends in 4 seconds."
-				: "can't record right now. Check the webhook URL is set.");
+				: "can't record right now. Check a Discord webhook URL is set.");
 		}
 		else if ("plankperf".equalsIgnoreCase(event.getCommand()))
 		{

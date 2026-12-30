@@ -15,8 +15,9 @@ public interface PlankedConfig extends Config
 	String GROUP = "planked";
 
 	@ConfigItem(keyName = "webhookUrl", name = "Discord webhook URL", position = 0, secret = true,
+		warning = "This feature submits your IP address to a 3rd-party server not controlled or verified by RuneLite developers",
 		description = "Channel settings > Integrations > Webhooks > Copy URL. One per line for several channels."
-			+ "<br>Recording is off while this is empty.")
+			+ "<br>Recording is off until a Discord webhook URL is set.")
 	default String webhookUrl()
 	{
 		return "";
